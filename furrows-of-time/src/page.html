@@ -410,7 +410,7 @@ svg{display:block}
         <button class="btn quiet" type="button" data-gfx="low">Low</button>
       </div>
       <form class="cheat" id="cheatForm" autocomplete="off"><label for="cheatIn">Cheat code</label><input id="cheatIn" maxlength="20" spellcheck="false"><button class="btn quiet" type="submit">Use</button></form>
-      <div>Grass, soil, bark and leaf photos: <a href="https://github.com/BabylonJS/Assets" style="color:inherit">Babylon.js Assets</a>, CC BY 4.0, colours adjusted.</div>
+      <div>Grass, soil, bark, leaf and wood photos: <a href="https://github.com/BabylonJS/Assets" style="color:inherit">Babylon.js Assets</a>, CC BY 4.0, colours adjusted. Hand shape: <a href="https://github.com/immersive-web/webxr-input-profiles" style="color:inherit">WebXR Input Profiles</a>, MIT, © 2019 Amazon.</div>
       <div class="row" id="resetRow"><button class="btn quiet" id="reset" type="button">Start over</button></div>
     </footer>
   </div>
@@ -778,6 +778,19 @@ svg{display:block}
     tyre:lam(0x1d1d1f), bone:lam(0xe8dcc0), straw:lam(0xd9c27a), white:lam(0xf2f2ee),
     glass:stdMat({color:0x9fd4e8, transparent:true, opacity:.5, roughness:.08, metalness:.1})};
   MAT.steel.roughness = .28; MAT.steel.metalness = .75; MAT.iron.roughness = .5; MAT.iron.metalness = .55; MAT.tyre.roughness = .95;
+  MAT.wood = stdMat({color:0x9a7a55, roughness:.85, envMapIntensity:.6, map:photo('wood', true)});
+  MAT.skin = stdMat({color:0xc99a78, roughness:.62, envMapIntensity:.5});
+  MAT.cloth = stdMat({color:0x8f7d5e, roughness:1, envMapIntensity:.5, side:THREE.DoubleSide, normalMap:photo('linenN', false, 7, 7)});
+  // Skin for the hands you see up close: pores and fine lines, mottled tone, and light bleeding red into the shadows.
+  MAT.hand = stdMat({color:0xc98f68, roughness:.6, envMapIntensity:.5, vertexColors:true, normalMap:photo('skinN', false, 5, 5), normalScale:new THREE.Vector2(.42, .42)});
+  MAT.hand.onBeforeCompile = sh => {
+    weatherPatch(sh);
+    sh.vertexShader = 'varying vec3 vOb;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvOb = position;');
+    sh.fragmentShader = ('varying vec3 vOb;\n' + sh.fragmentShader)
+      .replace('#include <color_fragment>', '#include <color_fragment>\nfloat mo = sin(vOb.x * 160.0 + sin(vOb.z * 130.0) * 1.7) * sin(vOb.z * 145.0 + vOb.y * 90.0); diffuseColor.rgb *= vec3(1.0, 0.985, 0.975) * (1.0 + 0.035 * mo); diffuseColor.gb *= 1.0 - 0.05 * smoothstep(0.1, 0.9, mo);')
+      .replace('#include <tonemapping_fragment>', 'float lum = dot(outgoingLight, vec3(0.33)); gl_FragColor.rgb += diffuseColor.rgb * vec3(0.07, 0.018, 0.008) * (1.0 - smoothstep(0.0, 0.5, lum));\n#include <tonemapping_fragment>');
+  };
+  MAT.hand.customProgramCacheKey = () => 'hand';
   const CYL = new THREE.CylinderGeometry(1, 1, 1, 24), SPH = new THREE.SphereGeometry(1, 20, 14);
   // Rounded boxes: a sphere pushed out to the box's corners, so every edge is softly rounded.
   const RBOX = new Map();
@@ -877,7 +890,7 @@ svg{display:block}
     const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry);
     t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); return t;
   }
-  const barnPlanks = stdMat({map:boardTex(g => {
+  const barnPlanks = stdMat({color:0xb4a59c, envMapIntensity:.6, map:boardTex(g => {
     let s = 5; const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
     for (let x = 0; x < 256; x += 32){ const v = 150 + r() * 30 | 0; g.fillStyle = 'rgb(' + v + ',' + (40 + r() * 12 | 0) + ',' + (34 + r() * 10 | 0) + ')'; g.fillRect(x, 0, 32, 256); }
     for (let n = 0; n < 900; n++){ g.fillStyle = 'rgba(' + (r() < .5 ? '0,0,0' : '255,220,200') + ',' + (r() * .08).toFixed(3) + ')'; g.fillRect(r() * 256, r() * 256, 1 + r() * 2, 4 + r() * 30); }
@@ -1006,8 +1019,12 @@ svg{display:block}
         const h = .7 + pr() * .2, lean = (pr() - .5) * .18, yaw = pr() * 6;
         fol.push(put(stalk(h, .012, .008), x, 0, z, lean, yaw));
         for (let q = 0; q < 3; q++) fol.push(put(leaf(.34, .042, .6), x, .06 + q * .17, z, .55 + pr() * .35, yaw + q * 2.1));
-        fruit.push(put(blob(.034, .12, .03, 6, 5), x + Math.sin(lean) * h * .1, h + .08, z, lean + .25, yaw));
-        for (let q = 0; q < 5; q++) fruit.push(put(stalk(.14, .004, .001), x, h + .12, z, .2 + q * .06, yaw + q * 1.3));
+        const nod = .25 + pr() * .5;
+        for (let q = 0; q < 11; q++){
+          const t = q / 10, side = q % 2 ? 1 : -1, bend = nod * t, y = h - .02 + .17 * t * (1 - bend * .25), f = Math.sin(bend) * .11 * t, sn = Math.sin(yaw), cs = Math.cos(yaw), k = Math.sin((t * .8 + .15) * Math.PI) * .35 + .65;
+          fruit.push(put(new THREE.OctahedronGeometry(1, 0), x + sn * f + cs * side * .0085, y, z + cs * f - sn * side * .0085, bend + .1, yaw, side * -.38, .0085 * k, .021 * k, .0075 * k));
+          if (q % 2 === 0){ const aw = new THREE.CylinderGeometry(.0003, .0011, .13, 3, 1, true); aw.translate(0, .065, 0); fruit.push(put(aw, x + sn * f, y, z + cs * f, bend + (pr() - .5) * .35, yaw, side * (-.14 - pr() * .2))); }
+        }
       }
     } else if (kind === 'corn'){
       for (const [x, z] of [[-.2, -.15], [.2, .18]]){
@@ -1075,7 +1092,7 @@ svg{display:block}
   const SHAPE3D = {corn:'corn', nebulacorn:'corn', sunflower:'sunflower', cotton:'boll', pumpkin:'gourd', skymelon:'gourd',
     tomato:'round', pepper:'round', sunfruit:'round', cabbage:'leafy', lettuce:'leafy', kale:'leafy', potato:'root'};
   const SHAPE_H = {grain:1, corn:1.6, sunflower:1.75, boll:.85, round:.85, gourd:.5, leafy:.45, root:.5, pod:.7, berry:.4, flower:1};
-  const PLANT_CAP = 1500, folMat = addWind(stdMat({color:0xffffff, side:THREE.DoubleSide, roughness:.78}), .09), fruitMat = addWind(stdMat({color:0xffffff, roughness:.5, side:THREE.DoubleSide}), .09);
+  const PLANT_CAP = 1500, folMat = addWind(stdMat({color:0xffffff, side:THREE.DoubleSide, roughness:1, envMapIntensity:.45}), .09), fruitMat = addWind(stdMat({color:0xffffff, roughness:.72, envMapIntensity:.55, side:THREE.DoubleSide}), .09);
   const accentMat = addWind(stdMat({color:0x4a2a12, roughness:.9}), .09);
   const PLANTS = {}, PLANT_MESHES = [];
   for (const kind of Object.keys(SHAPE_H)){
@@ -1092,7 +1109,7 @@ svg{display:block}
   const cropShape = G.CROPS.map(c => SHAPE3D[c.id] || (SHAPE_H[c.shape] ? c.shape : 'grain'));
   const cropYScale = G.CROPS.map((c, i) => Math.max(.6, Math.min(1.6, c.h / SHAPE_H[cropShape[i]])));
   const CAP = PLANT_CAP;
-  const tmpColor = new THREE.Color(), GREEN = LIN(0x5a9a31);
+  const tmpColor = new THREE.Color(), GREEN = LIN(0x5f7d33);
   // Grass: a tuft of thin blades on each wild plot near you.
   const grassGeo = (() => {
     const pos = [], nor = []; let s = 71;
@@ -1254,10 +1271,10 @@ svg{display:block}
   const dust = (() => {
     const pos = []; for (let n = 0; n < 380; n++) pos.push((rnd() - .5) * 36, rnd() * 7, (rnd() - .5) * 36);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    const p = new THREE.Points(g, ptsMat({color:0xfff0c0, size:.06, transparent:true, opacity:.55, depthWrite:false, blending:THREE.AdditiveBlending, map:dotTex}));
+    const p = new THREE.Points(g, ptsMat({color:0xfff0c0, size:.028, transparent:true, opacity:.5, depthWrite:false, blending:THREE.AdditiveBlending, map:dotTex}));
     p.frustumCulled = false; scene.add(p); return p;
   })();
-  const cropColor = G.CROPS.map(c => LIN(c.color)), stemColor = G.CROPS.map(c => LIN(c.stem));
+  const cropColor = G.CROPS.map(c => LIN(c.color)), stemColor = G.CROPS.map(c => c.era > 9 ? LIN(c.stem) : LIN(c.stem).lerp(LIN(0x7a7440), .4));
   const dummy = new THREE.Object3D();
   function updateCrops(){
     const near = Math.ceil(Math.max(14, R.tool + 7)), gn = grassOn ? grassNear : 0, reach = Math.max(near, gn, 22); let n = 0, gc = 0, lc = 0, rc = 0;
@@ -1328,12 +1345,50 @@ svg{display:block}
   /* ---------- the tools you can see ---------- */
   // Every tool tier has a rig. Hand tools hang in front of your eyes; animals and machines
   // work at the spot the ring marks, and you follow just behind them.
-  function arm(side){
-    const a = new THREE.Group();
-    a.add(cap(.1, .1, .4, MAT.skin, 0, 0, -.08), cap(.16, .16, .36, MAT.cloth, 0, .005, .22), bx(.12, .07, .13, MAT.skin, 0, -.01, -.33, .03));
-    const thumb = cap(.035, .035, .08, MAT.skin, side * -.06, .01, -.3); thumb.rotation.y = side * .5; a.add(thumb);
-    for (let f = 0; f < 4; f++) a.add(cap(.026, .026, .08, MAT.skin, -.042 + f * .028, -.015, -.41));
-    a.position.set(side * .27, 0, 0); a.rotation.set(.45, -side * .22, 0); return a;
+  // Hands: a real hand shape in three poses (gripping, half closed, resting), with a loose linen sleeve.
+  // In its own space a hand points down -z, palm down; 'g' is where a handle passes through the fist.
+  const HANDS = {}, HS = 1.3;
+  function handGeo(poseName, left){
+    const key = poseName + left; if (HANDS[key]) return HANDS[key];
+    const H = TX.hand, raw = (b, T) => { const t = atob(b), u = new Uint8Array(t.length); for (let a = 0; a < t.length; a++) u[a] = t.charCodeAt(a); return new T(u.buffer); };
+    const P = raw(H[poseName].p, Int16Array), M = raw(H[poseName].m, Int8Array), I = raw(H.i, Uint16Array), U = raw(H.u, Int16Array), C = raw(H.c, Uint8Array), sx = left ? -1 : 1;
+    const pos = new Float32Array(P.length), nor = new Float32Array(P.length), col = new Float32Array(P.length), uv = new Float32Array(U.length);
+    for (let a = 0; a < P.length; a++){ const f = a % 3 ? 1 : sx; pos[a] = P[a] / 32767 * .2 * f; nor[a] = M[a] / 127 * f; col[a] = Math.pow(C[a] / 255, 1.5); }
+    for (let a = 0; a < U.length; a++) uv[a] = U[a] / 32;
+    if (left) for (let a = 0; a < I.length; a += 3){ const t = I[a]; I[a] = I[a + 1]; I[a + 1] = t; }
+    const g = new THREE.BufferGeometry();
+    for (const [n, arr, k] of [['position', pos, 3], ['normal', nor, 3], ['color', col, 3], ['uv', uv, 2]]) g.setAttribute(n, new THREE.BufferAttribute(arr, k));
+    g.setIndex(new THREE.BufferAttribute(I, 1)); return HANDS[key] = g;
+  }
+  // The sleeve: a loose cuff at the wrist, widening to the elbow, gathered into soft folds.
+  const sleeveGeo = (() => {
+    const g = new THREE.CylinderGeometry(1, 1, 1, 40, 36, true), pa = g.attributes.position;
+    for (let a = 0; a < pa.count; a++){
+      const t = .5 - pa.getY(a), th = Math.atan2(pa.getZ(a), pa.getX(a)), cuff = Math.exp(-Math.pow(t / .045, 4));
+      const fold = Math.sin(t * 46 + Math.sin(th * 2 + t * 9) * 1.5) * .0036 + Math.sin(t * 23 + Math.cos(th + 1) * 2.4) * .0042 + Math.sin(th * 5 + t * 14) * .0018;
+      const r = .031 + t * .026 + Math.sin(Math.min(1, t * 5) * Math.PI) * .004 + fold * (1 - cuff) + cuff * .0025;
+      pa.setXYZ(a, .0105 + Math.cos(th) * r * 1.12, .032 - t * .012 + Math.sin(th) * r * .92, .062 + t * .36);
+    }
+    g.computeVertexNormals(); return g;
+  })();
+  function arm(side, poseName){
+    const a = new THREE.Group(), left = side < 0;
+    if (TX.hand){ const h = new THREE.Mesh(handGeo(poseName, left), MAT.hand); a.add(h); }
+    const sl = new THREE.Mesh(sleeveGeo, MAT.cloth); if (left) sl.scale.x = -1;
+    a.add(sl); a.scale.setScalar(HS); a.userData.side = side; a.userData.pose = poseName; return a;
+  }
+  // Put a hand so its fist holds point p on a handle running along 'up' (thumb end), with the forearm leaving towards 'fore'.
+  function hold(a, p, up, fore){
+    const x = up.clone().normalize().multiplyScalar(-a.userData.side), z = fore.clone().addScaledVector(x, -fore.dot(x)).normalize(), y = z.clone().cross(x);
+    a.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+    const g = TX.hand ? TX.hand[a.userData.pose].g : [0, 0, 0];
+    a.position.copy(p).sub(new THREE.Vector3(g[0] * a.userData.side, g[1], g[2]).multiplyScalar(HS).applyQuaternion(a.quaternion)); return a;
+  }
+  const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
+  // A turned wooden handle, thicker where the hand sits.
+  function handle(len, r, bumps){
+    const pts = []; for (let a = 0; a <= 24; a++){ const t = a / 24; pts.push(new THREE.Vector2(r * (bumps ? .82 + .22 * Math.sin(t * Math.PI) + .2 * Math.exp(-Math.pow((t - .03) / .05, 2)) : 1 - .25 * t + .05 * Math.sin(t * 19)) * (a === 0 || a === 24 ? .55 : 1), (t - .5) * len)); }
+    return new THREE.Mesh(new THREE.LatheGeometry(pts, 20), MAT.wood);
   }
   function animal(kind){
     const ox = kind === 'ox', g = new THREE.Group();
@@ -1428,24 +1483,41 @@ svg{display:block}
   }
   const RIGS = {
     hands(){
-      const g = new THREE.Group(); g.add(arm(-1), arm(1)); g.position.set(0, -.5, -.72);
-      return {group:g, view:true, tick(dt, moved, kick){ g.position.z = -.72 - kick * .16; g.position.y = -.5 - kick * .07; }};
+      const g = new THREE.Group(), L = arm(-1, 'rest'), Rr = arm(1, 'rest');
+      L.position.set(-.17, -.24, -.5); L.rotation.set(.42, -.3, .28); Rr.position.set(.17, -.24, -.5); Rr.rotation.set(.42, .3, -.28); g.add(L, Rr);
+      let t = 0;
+      return {group:g, view:true, tick(dt, moved, kick){ t += dt; g.position.set(0, Math.sin(t * 1.7) * .003 - kick * .09, -kick * .13); L.rotation.x = .42 - kick * .35; Rr.rotation.x = .42 - kick * .35; }};
     },
     stick(){
-      const g = new THREE.Group(); g.add(arm(-1), arm(1));
-      const st = cy(.024, 1.3, MAT.wood, .27, -.02, -.5); st.rotation.x = -1.87; g.add(st);
-      g.position.set(0, -.5, -.72);
-      return {group:g, view:true, tick(dt, moved, kick){ g.position.z = -.72 - kick * .2; g.rotation.x = -kick * .12; }};
+      const g = new THREE.Group(), up = v3(.3, .62, .5).normalize(), c = v3(.1, -.17, -.52);
+      const st = handle(1.5, .0175, false); st.quaternion.setFromUnitVectors(v3(0, 1, 0), up); st.position.copy(c).addScaledVector(up, -.3);
+      g.add(st, hold(arm(1, 'grip'), c.clone().addScaledVector(up, .07), up, v3(.5, -.55, .8)), hold(arm(-1, 'grip'), c.clone().addScaledVector(up, -.15), up, v3(-.75, -.5, .7)));
+      let t = 0;
+      return {group:g, view:true, tick(dt, moved, kick){ t += dt; g.position.set(-up.x * kick * .1, Math.sin(t * 1.7) * .003 - up.y * kick * .12, -up.z * kick * .1); }};
     },
     sickle(){
-      const g = new THREE.Group(); g.add(arm(-1), arm(1));
-      const s = new THREE.Group();
-      const blade = new THREE.Mesh(new THREE.TorusGeometry(.21, .02, 6, 28, Math.PI * 1.15), MAT.steel);
-      blade.scale.z = .45; blade.position.set(-.21, .16, 0);
-      s.add(cy(.026, .32, MAT.wood, 0, 0, 0), blade);
-      s.scale.setScalar(1.5); s.position.set(.27, .3, -.42); g.add(s);
-      g.position.set(0, -.5, -.72);
-      return {group:g, view:true, tick(dt, moved, kick){ s.rotation.set(-.35, .2 + kick * 1.4, -.25 - kick * .7); g.position.z = -.72 - kick * .08; }};
+      const g = new THREE.Group(), s = new THREE.Group();
+      // forged crescent: broad in the belly, drawn to a point, with a bright honed inner edge
+      const outer = [], inner = [], edge = [];
+      for (let a = 0; a <= 40; a++){
+        const t = a / 40, th = -.35 + t * 3.75, r = .155 + .02 * Math.sin(t * Math.PI), w = .034 * Math.pow(Math.sin(Math.min(1, .16 + t * .95) * Math.PI * .5 + (t > .45 ? (t - .45) * 2.75 : 0)), .9) + .001;
+        const cx = -.15, cy = .215, dx = Math.cos(th), dy = Math.sin(th) * 1.08;
+        outer.push(new THREE.Vector2(cx + dx * r, cy + dy * r)); inner.push(new THREE.Vector2(cx + dx * (r - w), cy + dy * (r - w))); edge.push(new THREE.Vector2(cx + dx * (r - w * .74), cy + dy * (r - w * .74)));
+      }
+      const slab = (A, B, d, m) => { const e = new THREE.ExtrudeGeometry(new THREE.Shape([...A, ...B.slice().reverse()]), {depth:d, bevelEnabled:true, bevelThickness:.0007, bevelSize:.0007, bevelSegments:1}); e.translate(0, 0, -d / 2); return new THREE.Mesh(e, m); };
+      const forged = stdMat({color:0x6a6460, roughness:.48, metalness:.8, normalMap:photo('soilN', false, 9, 9), normalScale:new THREE.Vector2(.35, .35)}), honed = stdMat({color:0xe6e8ea, roughness:.2, metalness:.9});
+      const h = handle(.17, .0185, true); h.position.y = -.005;
+      const tang = new THREE.Mesh(new THREE.CylinderGeometry(.0055, .0085, .1, 10), forged); tang.position.set(-.001, .115, 0); tang.rotation.z = .04;
+      const ferrule = new THREE.Mesh(new THREE.CylinderGeometry(.0145, .0165, .024, 20), forged); ferrule.position.y = .073;
+      const blade = new THREE.Group(); blade.add(slab(outer, edge, .003, forged), slab(edge, inner, .0012, honed)); blade.scale.setScalar(.82); blade.position.y = .03;
+      s.add(h, tang, ferrule, blade, hold(arm(1, 'grip'), v3(0, -.01, 0), v3(0, 1, 0), v3(.12, -.75, 1)));
+      const L = arm(-1, 'half'); L.position.set(-.19, -.25, -.5); L.rotation.set(.35, -.45, .75); g.add(s, L);
+      let t = 0;
+      return {group:g, view:true, tick(dt, moved, kick){
+        t += dt; const b = Math.sin(t * 1.7) * .003;
+        s.position.set(.17 - kick * .1, -.2 + b - kick * .04, -.58 - kick * .06); s.rotation.set(.42 - kick * .12, .1 + kick * .55, -.16 + kick * .7);
+        L.position.set(-.19 - kick * .1, -.25 + b - kick * .2, -.5 + kick * .1);
+      }};
     },
     ox(){ return team('ox', 1, false, false); },
     oxteam(){ return team('ox', 2, true, false); },
