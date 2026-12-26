@@ -102,6 +102,10 @@ Plowing, sowing, harvesting, clearing rocks, emptying the bag and entering a new
 
 ## Graphics
 
+The ground uses photo textures for grass and soil, with furrows and drifts of hay on worked land. Haystacks are thousands of thin bent straws over a packed core. Trees have bark and real leaf sprays, grass is fine curved blades, and the sky itself lights the scene.
+
+The textures are in `textures.js`, which must stay next to `index.html`. Grass, soil, bark and leaf photos come from [Babylon.js Assets](https://github.com/BabylonJS/Assets) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), resized and colour-adjusted. The hay texture was drawn for this game.
+
 Crops are drawn as real plants that ripen from green: grain with leafy stalks and bearded ears, corn with broad leaves, cobs and tassels, sunflowers with petalled heads, cotton bushes with white bolls, tomato and pepper bushes hung with fruit, pumpkins and melons on sprawling vines, cabbage and lettuce rosettes, root crops with leafy tops and the root at the soil, bean bushes with pods, berry bushes and flowers. Near you they stand in brown soil; farther off each field shows its crop's colour. Models are built from rounded shapes: people with faces, hands, boots and straw hats; oxen and horses with rounded bodies, tapered legs, horns or manes and swishing tails; tractors with treaded rubber tyres, curved mudguards, a grille and headlights; barns of red planks with white trim, an X-braced door and shingled roofs; and a post-and-rail fence round the field. The farm is drawn like a haystack game: big haystacks built from thousands of separate straws stand by the barns and around the farm, loose straw lies on plowed soil, straw flies up when you harvest or plow, and dust drifts in the sunlight. The field also has real-time shadows from the sun, a sky with sun or moon and drifting clouds, distant hills, and grass, crops and trees that sway in the wind. The shop has a Graphics setting:
 
 - **High:** sharp shadows and the densest grass. The default on computers.
@@ -110,7 +114,7 @@ Crops are drawn as real plants that ripen from green: grain with leafy stalks an
 
 ## Running it
 
-Open `index.html` in a current browser. It is a single file and loads three.js r128 from cdnjs, so it needs an internet connection.
+Open `index.html` in a current browser. Keep `textures.js` beside it. The game loads three.js r128 from cdnjs, so it needs an internet connection.
 
 To serve it locally:
 
